@@ -1,0 +1,14 @@
+[package]
+name = "myvideo-jni"
+version = "1.0.0"
+edition = "2021"
+description = "MyVideo Player 안드로이드 JNI 다리 — myvideo-core 를 Java 에서 부른다"
+
+[lib]
+name = "myvideo"
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+myvideo-core = { path = "../myvideo-core" }
+jni = "0.21"

@@ -1,0 +1,12 @@
+[package]
+name = "myvideo-core"
+version = "1.0.0"
+edition = "2021"
+description = "MyVideo Player 의 순수 Rust 두뇌 — 시간·크기 글자, 최신순 정렬, 이름 찾기, 목록 이동 (외부 crate 없음)"
+license = "MIT"
+
+[lib]
+name = "myvideo_core"
+path = "src/lib.rs"
+
+[dependencies]

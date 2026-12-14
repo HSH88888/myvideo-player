@@ -1,0 +1,25 @@
+# 빌드 산출물
+build/
+dist/*.apk
+*.apk
+*.idsig
+
+# Rust 빌드 결과
+target/
+
+# 컴파일 중간 산출물
+__pycache__/
+*.pyc
+*.class
+tools/unittest/out/
+tools/jnitest/out/
+
+# 비밀 (키스토어 비밀번호) — 키스토어 자체는 함께 둔다(업데이트가 같은 키로 서명되도록).
+app/.kspass
+*.jks
+*.p12
+*.pem
+
+# 로컬 설정
+local.properties
+.gradle/
