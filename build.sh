@@ -1,7 +1,7 @@
 #!/bin/sh
-# MyVideo Player v1.0.0 빌드 스크립트 — Rust 엔진(arm64) + Android 앱 + 릴리스 서명.
+# MyVideo Player v1.1.0 빌드 스크립트 — Rust 엔진(arm64) + Android 앱 + 릴리스 서명.
 #
-#   ./build.sh              # 전체 빌드 → dist/myvideo-player-1.0.0.apk
+#   ./build.sh              # 전체 빌드 → dist/myvideo-player-1.1.0.apk
 #   ./build.sh --no-rust    # Rust 는 그대로 두고 앱만 다시 빌드
 #
 # Gradle 없이 aapt2 → javac → d8 → pack_apk → zipalign → apksigner 순서로 만든다.
@@ -28,8 +28,8 @@ CARGO_BIN=${CARGO_HOME:-/workspace/.cargo}/bin
 NDK_CLANG="$SDK/ndk/aarch64-linux-android26-clang.sh"
 HOST_LINKER=/workspace/toolchain/cc-gnu.sh
 
-VERSION=1.0.0
-VCODE=1
+VERSION=1.1.0
+VCODE=2
 KS=app/myvideo.keystore
 KS_ALIAS=myvideo
 KS_PASS_FILE=app/.kspass
@@ -99,7 +99,7 @@ if ! "$JDK/bin/javac" -nowarn -source 8 -target 8 \
 fi
 for f in MainActivity VideoListView VideoList VideoCatalog VideoFmt Clip MediaNames MyVideoCore \
          MediaQuery Thumbs VideoPlayer PlayerBars PlayerState PlayerGesture Rotation VideoFit \
-         Dos DosDialog AppUpdate Files UpdateProvider; do
+         Dos DosDialog AppUpdate Files UpdateProvider RustEngineNative RustVideoEngine; do
     [ -f "$BUILD/classes/com/hsh/myvideo/$f.class" ] || { echo "!! $f.class 가 없습니다"; exit 1; }
 done
 

@@ -62,6 +62,27 @@ public class ClipTest {
         eq("MIME mkv", "video/x-matroska", MediaNames.mimeOf("a.mkv"));
         eq("MIME 모르면 video/*", "video/*", MediaNames.mimeOf("a.xyz"));
 
+        System.out.println("[MediaNames — v1.1.0 전 포맷 22개]");
+        String[] exts = {"mp4", "mkv", "webm", "mov", "avi", "3gp", "m4v", "ts", "m2ts", "mts",
+                "flv", "f4v", "wmv", "asf", "ogv", "mpg", "mpeg", "vob", "rm", "rmvb", "divx", "xvid"};
+        eq("확장자 22개", 22, MediaNames.VIDEO_EXTS.length);
+        int yes = 0;
+        for (String e : exts) {
+            if (MediaNames.isVideo("clip." + e)) yes++;
+        }
+        eq("22개 모두 동영상", 22, yes);
+        eq("대문자 M2TS", true, MediaNames.isVideo("/sdcard/REC.M2TS"));
+        eq("VOB", true, MediaNames.isVideo("dvd.vob"));
+        eq("RMVB", true, MediaNames.isVideo("old.rmvb"));
+        eq("AVI MIME", "video/x-msvideo", MediaNames.mimeOf("a.avi"));
+        eq("TS MIME", "video/mp2t", MediaNames.mimeOf("a.m2ts"));
+        eq("FLV MIME", "video/x-flv", MediaNames.mimeOf("a.flv"));
+        eq("WMV MIME", "video/x-ms-wmv", MediaNames.mimeOf("a.wmv"));
+        eq("OGV MIME", "video/ogg", MediaNames.mimeOf("a.ogv"));
+        eq("MPG MIME", "video/mpeg", MediaNames.mimeOf("a.mpeg"));
+        eq("RM MIME", "application/vnd.rn-realmedia-vbr", MediaNames.mimeOf("a.rm"));
+        eq("mp3 는 목록에 안 넣는다", false, MediaNames.isVideo("a.mp3"));
+
         System.out.println("── 결과: 통과 " + pass + " · 실패 " + fail);
         if (fail > 0) System.exit(1);
     }

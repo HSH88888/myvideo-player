@@ -1,8 +1,8 @@
 [package]
 name = "myvideo-core"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
-description = "MyVideo Player 의 순수 Rust 두뇌 — 시간·크기 글자, 최신순 정렬, 이름 찾기, 목록 이동 (외부 crate 없음)"
+description = "MyVideo Player 의 순수 Rust 두뇌 — 시간·크기 글자, 목록, 컨테이너 디먹서 6종, 오디오 디코딩, 재생 세션"
 license = "MIT"
 
 [lib]
@@ -10,3 +10,14 @@ name = "myvideo_core"
 path = "src/lib.rs"
 
 [dependencies]
+# 오디오 소프트웨어 디코딩만 빌려 쓴다(디먹서는 직접 쓴다) — 순수 Rust, C/C++ 없음.
+#   aac  : MP4·MKV·FLV·TS 의 AAC
+#   mp3  : MP3(MP1/MP2 포함)
+#   flac : FLAC
+#   vorbis: OGG·MKV 의 Vorbis
+#   alac : ALAC
+#   pcm  : PCM(무압축 소리)
+#   adpcm: ADPCM(MS·IMA)
+symphonia = { version = "0.5.5", default-features = false, features = [
+    "aac", "mpa", "flac", "vorbis", "alac", "pcm", "adpcm",
+] }

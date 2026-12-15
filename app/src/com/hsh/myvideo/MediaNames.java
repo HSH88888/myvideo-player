@@ -3,17 +3,21 @@ package com.hsh.myvideo;
 /**
  * 동영상 이름 규칙 — 확장자·MIME.
  *
- * 앱이 여는 확장자는 MDIR v1.0.33 의 `MediaRule`·`MediaScan` 과 같다:
- * `mp4 mkv webm mov avi 3gp m4v`. 그 밖의 파일은 목록에 넣지 않고, 다른 앱이 그런 파일을
- * 넘겨 주면 "재생할 수 없는 형식" 안내를 띄운 뒤 [다른 앱으로 열기] 를 권한다.
+ * v1.1.0 부터 **전 포맷**을 연다(22개):
+ * `mp4 mkv webm mov avi 3gp m4v ts m2ts mts flv f4v wmv asf ogv mpg mpeg vob rm rmvb divx xvid`.
  *
- * 안드로이드에 기대지 않는 순수 자바(JVM 시험 `VideoCatalogTest`).
+ * 확장자는 어디까지나 **목록에 넣을지**를 정하는 기준이다. 실제 형식은 재생기가 파일 머리
+ * (매직바이트)로 다시 확인한다(`RustEngineNative.detectFormat`) — `.mp4` 로 저장된 MKV,
+ * 확장자 없는 파일도 그릴 수 있다.
+ *
+ * 안드로이드에 기대지 않는 순수 자바(JVM 시험 `ClipTest`).
  */
 final class MediaNames {
 
-    /** 앱이 동영상으로 여는 확장자. */
+    /** 앱이 동영상으로 여는 확장자 (v1.1.0 — 22개). Rust `video::VIDEO_EXTS` 와 같다. */
     static final String[] VIDEO_EXTS = {
-            "mp4", "mkv", "webm", "mov", "avi", "3gp", "m4v",
+            "mp4", "mkv", "webm", "mov", "avi", "3gp", "m4v", "ts", "m2ts", "mts", "flv", "f4v",
+            "wmv", "asf", "ogv", "mpg", "mpeg", "vob", "rm", "rmvb", "divx", "xvid",
     };
 
     private MediaNames() {
@@ -55,9 +59,30 @@ final class MediaNames {
             case "mov":
                 return "video/quicktime";
             case "avi":
+            case "divx":
+            case "xvid":
                 return "video/x-msvideo";
             case "3gp":
                 return "video/3gpp";
+            case "ts":
+            case "m2ts":
+            case "mts":
+                return "video/mp2t";
+            case "flv":
+            case "f4v":
+                return "video/x-flv";
+            case "wmv":
+            case "asf":
+                return "video/x-ms-wmv";
+            case "ogv":
+                return "video/ogg";
+            case "mpg":
+            case "mpeg":
+            case "vob":
+                return "video/mpeg";
+            case "rm":
+            case "rmvb":
+                return "application/vnd.rn-realmedia-vbr";
             default:
                 return "video/*";
         }

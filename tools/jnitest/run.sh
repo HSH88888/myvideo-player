@@ -1,5 +1,6 @@
 #!/bin/sh
 # JNI 통합 시험: 호스트 JVM 에서 libmyvideo.so 를 실제로 불러 Java↔Rust 경계를 검사한다.
+#   글자·목록(MyVideoCore) 과 재생 엔진(RustEngineNative — 작은 FLV 를 만들어 열고 패킷·시크까지).
 set -eu
 cd "$(dirname "$0")"
 JDK=${JAVA_HOME:-}
@@ -20,6 +21,6 @@ rm -rf out
 mkdir -p out
 "$JDK/bin/javac" -encoding UTF-8 -d out \
     "$SRC/MyVideoCore.java" "$SRC/VideoFmt.java" "$SRC/Clip.java" "$SRC/MediaNames.java" \
-    "$SRC/VideoCatalog.java" "$SRC/VideoList.java" JniTest.java
+    "$SRC/VideoCatalog.java" "$SRC/VideoList.java" "$SRC/RustEngineNative.java" JniTest.java
 "$JDK/bin/java" -Djava.library.path="../../rust/target/x86_64-unknown-linux-gnu/release" \
     -cp out com.hsh.myvideo.JniTest

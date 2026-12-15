@@ -134,7 +134,8 @@ final class VideoListView extends View {
 
         int n = count();
         float rowH = VideoList.rowHeight(d);
-        float contentH = VideoList.totalHeight(n, d);
+        int rows = VideoList.rows(n);
+        float contentH = VideoList.totalHeight(rows, d);
         scroll = VideoList.clampScroll(scroll, contentH, h);
 
         if (n == 0) {
@@ -142,11 +143,26 @@ final class VideoListView extends View {
             return;
         }
 
-        int first = VideoList.firstVisible(scroll, n, d);
-        int last = VideoList.lastVisible(scroll, h, n, d);
-        for (int i = first; i <= last; i++) {
-            float top = VideoList.rowTop(i, d) - scroll;
-            drawRow(c, i, top, w, d, rowH);
+        int cols = VideoList.columns();
+        int first = VideoList.firstVisible(scroll, rows, d);
+        int last = VideoList.lastVisible(scroll, h, rows, d);
+        float cellW = VideoList.cellWidth(w);
+        for (int r = first; r <= last; r++) {
+            float top = VideoList.rowTop(r, d) - scroll;
+            for (int cIdx = 0; cIdx < cols; cIdx++) {
+                int i = r * cols + cIdx;
+                if (i >= n) break;
+                if (cols == 1) {
+                    drawRow(c, i, top, w, d, rowH);
+                } else {
+                    // 두 열 — 칸만큼 옮기고 잘라서 그린다
+                    int save = c.save();
+                    c.translate(VideoList.cellLeft(i, w), 0f);
+                    c.clipRect(0f, top, cellW, top + rowH);
+                    drawRow(c, i, top, (int) cellW, d, rowH);
+                    c.restoreToCount(save);
+                }
+            }
         }
         // 위·아래로 더 있으면 가장자리에 흐린 선
         if (scroll > 0f) {
@@ -307,7 +323,7 @@ final class VideoListView extends View {
                 downY = ev.getY();
                 lastY = downY;
                 moved = false;
-                pressed = VideoList.indexAt(ev.getY(), scroll, n, d);
+                pressed = VideoList.indexAt(ev.getX(), ev.getY(), scroll, n, getWidth(), d);
                 invalidate();
                 return true;
             case MotionEvent.ACTION_MOVE: {
@@ -317,7 +333,7 @@ final class VideoListView extends View {
                     pressed = -1;
                 }
                 if (moved) {
-                    float contentH = VideoList.totalHeight(n, d);
+                    float contentH = VideoList.totalHeight(VideoList.rows(n), d);
                     scroll = VideoList.clampScroll(scroll - (ev.getY() - lastY), contentH, getHeight());
                     invalidate();
                 }

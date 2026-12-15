@@ -2,13 +2,17 @@
 //!
 //! Java 쪽 `MediaNames.java`·`MyVideoCore.java`·`VideoCatalog.java` 와 같은 규칙이다.
 //!
-//!   · 여는 확장자 : `mp4 mkv webm mov avi 3gp m4v`
+//!   · 여는 확장자 : `mp4 mkv webm mov avi 3gp m4v ts m2ts mts flv f4v wmv asf ogv
+//!                   mpg mpeg vob rm rmvb divx xvid` (v1.1.0 — 전 포맷)
 //!   · 최신순      : 수정 시각 내림차순 → 이름(소문자) 오름차순 → 이름 → 경로
 //!   · 이름 찾기   : 이름에 그 글자가 들어 있으면(대소문자 무시) 원래 순서대로
 //!   · 목록 이동   : `step` 은 목록 밖으로 나가면 -1(끝에서 멈춘다), `clamp` 는 안으로 붙잡는다
 
-/// 앱이 동영상으로 여는 확장자 — `MediaNames.VIDEO_EXTS` 와 같다.
-pub const VIDEO_EXTS: [&str; 7] = ["mp4", "mkv", "webm", "mov", "avi", "3gp", "m4v"];
+/// 앱이 동영상으로 여는 확장자 — `MediaNames.VIDEO_EXTS` 와 같다(v1.1.0 — 22개).
+pub const VIDEO_EXTS: [&str; 22] = [
+    "mp4", "mkv", "webm", "mov", "avi", "3gp", "m4v", "ts", "m2ts", "mts", "flv", "f4v",
+    "wmv", "asf", "ogv", "mpg", "mpeg", "vob", "rm", "rmvb", "divx", "xvid",
+];
 
 /// 경로·이름의 확장자(점 없이, 소문자). 없으면 "".
 pub fn ext_of(path_or_name: &str) -> String {
@@ -111,7 +115,25 @@ mod tests {
         assert!(is_video("d.mov"));
         assert!(is_video("e.3gp"));
         assert!(is_video("f.m4v"));
+        assert!(is_video("g.ts"));
+        assert!(is_video("h.m2ts"));
+        assert!(is_video("i.mts"));
+        assert!(is_video("j.flv"));
+        assert!(is_video("k.f4v"));
+        assert!(is_video("l.wmv"));
+        assert!(is_video("m.asf"));
+        assert!(is_video("n.ogv"));
+        assert!(is_video("o.mpg"));
+        assert!(is_video("p.mpeg"));
+        assert!(is_video("q.vob"));
+        assert!(is_video("r.rm"));
+        assert!(is_video("s.rmvb"));
+        assert!(is_video("t.divx"));
+        assert!(is_video("u.xvid"));
+        assert!(is_video("/storage/emulated/0/Movies/OLD_VHS.MPEG"));
         assert!(!is_video("g.jpg"));
+        assert!(!is_video("v.txt"));
+        assert!(!is_video("w.mp3"));
         assert!(!is_video("h"));
         assert!(!is_video(".mp4"));
         assert_eq!(ext_of("/a/b/c.MP4"), "mp4");

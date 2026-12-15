@@ -36,6 +36,42 @@ class PlayerBars {
     static final float PAD_DP = 4f;
     /** 위 바(제목·닫기) 높이 (dp). */
     static final float TOP_DP = 34f;
+
+    // v1.1.0 — 실제로 쓰는 값은 **두뇌(brain)** 가 화면 크기·영상 비율로 정해 준다.
+    // 값이 없으면 위 기본값 그대로라, 라이브러리를 못 읽어도 화면은 예전과 똑같다.
+    private static float keyDp = KEY_DP;
+    private static float gapDp = GAP_DP;
+    private static float padDp = PAD_DP;
+    private static float topDp = TOP_DP;
+
+    /** 두뇌가 정한 여백·단추 크기를 적용한다(이상한 값은 기본값으로 되돌린다). */
+    static void applyMetrics(float key, float gap, float pad, float top) {
+        keyDp = sane(key, KEY_DP, 36f, 56f);
+        gapDp = sane(gap, GAP_DP, 2f, 10f);
+        padDp = sane(pad, PAD_DP, 2f, 10f);
+        topDp = sane(top, TOP_DP, 24f, 44f);
+    }
+
+    private static float sane(float v, float def, float lo, float hi) {
+        if (Float.isNaN(v) || v < lo || v > hi) return def;
+        return v;
+    }
+
+    static float keyDp() {
+        return keyDp;
+    }
+
+    static float gapDp() {
+        return gapDp;
+    }
+
+    static float padDp() {
+        return padDp;
+    }
+
+    static float topDp() {
+        return topDp;
+    }
     /** 시간 글자 한 줄 (dp). */
     static final float TIME_DP = 13f;
     /** 시크바 손가락 자리 높이 (dp) — 그려지는 막대는 이 안 가운데에 얇게. */
@@ -86,7 +122,7 @@ class PlayerBars {
 
     /** 위 바 높이 (px). */
     static float topHeight(float dp) {
-        return TOP_DP * dp;
+        return topDp * dp;
     }
 
     /**
@@ -94,25 +130,25 @@ class PlayerBars {
      * v1.0.33 부터 줄 수는 폭과 상관없이 **언제나 두 줄**이다(뜻으로 나눴으므로).
      */
     static float bottomHeight(float width, float dp) {
-        return (PAD_DP * 2f + TIME_DP + SEEK_DP + GAP_DP) * dp
-                + KEY_DP * dp + GAP_DP * dp + KEY_DP * dp;
+        return (padDp * 2f + TIME_DP + SEEK_DP + gapDp) * dp
+                + keyDp * dp + gapDp * dp + keyDp * dp;
     }
 
     /** 시크바 손가락 자리 `{x, y, w, h}` — 아래 바 맨 위(시간 줄 아래). */
     static float[] seek(float left, float barTop, float width, float dp) {
-        float pad = PAD_DP * dp;
-        float y = barTop + (PAD_DP + TIME_DP) * dp;
+        float pad = padDp * dp;
+        float y = barTop + (padDp + TIME_DP) * dp;
         return new float[]{left + pad, y, Math.max(0f, width - pad * 2f), SEEK_DP * dp};
     }
 
     /** 1줄이 시작하는 y — 시크바 자리 아래. */
     static float keysTop(float barTop, float dp) {
-        return barTop + (PAD_DP + TIME_DP + SEEK_DP + GAP_DP) * dp;
+        return barTop + (padDp + TIME_DP + SEEK_DP + gapDp) * dp;
     }
 
     /** 2줄이 시작하는 y — 1줄 아래. */
     static float row2Top(float keysTop, float dp) {
-        return keysTop + (KEY_DP + GAP_DP) * dp;
+        return keysTop + (keyDp + gapDp) * dp;
     }
 
     /** 단추 13칸 자리 — 기본 글자({@link #ROW1_LABELS}·{@link #ROW2_LABELS}) 기준. */
@@ -138,9 +174,9 @@ class PlayerBars {
     private static void place(float left, float width, float y, float dp,
                               float[] weights, float[][] out, int at) {
         int n = weights.length;
-        float pad = PAD_DP * dp;
-        float gap = GAP_DP * dp;
-        float rowH = KEY_DP * dp;
+        float pad = padDp * dp;
+        float gap = gapDp * dp;
+        float rowH = keyDp * dp;
         float avail = Math.max(0f, width - pad * 2f);
         float inner = Math.max(0f, avail - gap * (n - 1));
         float x = left + pad;

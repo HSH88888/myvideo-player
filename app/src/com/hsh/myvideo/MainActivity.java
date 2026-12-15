@@ -63,7 +63,7 @@ import java.util.ArrayList;
 public class MainActivity extends Activity {
 
     /** 지금 앱 버전 — 제목줄·업데이트 견주기에 쓴다. `app/AndroidManifest.xml` 과 함께 올린다. */
-    static final String VERSION_NAME = "1.0.0";
+    static final String VERSION_NAME = "1.1.0";
 
     private static final int REQ_MEDIA = 1001;
 
@@ -197,6 +197,14 @@ public class MainActivity extends Activity {
 
         list = new VideoListView(this, thumbs, listListener);
         listScreen.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
+        // v1.1.0 — 화면 크기가 정해질 때마다 두뇌가 목록 배치(열·줄 높이)를 정해 준다
+        list.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int l, int t, int r, int b,
+                                       int ol, int ot, int or, int ob) {
+                applyListLayout();
+            }
+        });
 
         statusLabel = Dos.label(this, "", Dos.PALE, 10.5f);
         statusLabel.setSingleLine(false);
@@ -540,7 +548,13 @@ public class MainActivity extends Activity {
         }
 
         ArrayList<Clip> base = allRecent;
-        if (!query.isEmpty()) base = VideoCatalog.filter(allRecent, query);
+        String note = "";
+        if (!query.isEmpty()) {
+            // v1.1.0 — 찾기도 두뇌(brain)가 조율한다: "10분", "큰", "mp4", "이번주" 같은 말을
+            // 거르기·정렬로 바꾼다. 두뇌가 없으면 예전처럼 이름으로 거른다.
+            base = searchByBrain(allRecent, query);
+            note = brainNote;
+        }
         shown = base;
         list.setClips(base);
         countLabel.setText(base.size() + "개");
@@ -548,8 +562,61 @@ public class MainActivity extends Activity {
             setMsg(loadedMessage.isEmpty() ? "동영상을 찾지 못했습니다" : loadedMessage
                     + (hasFullPermission() ? "" : " · 선택한 동영상만"));
         } else {
-            setMsg("찾기 \"" + query + "\" — " + base.size() + "개");
+            setMsg("찾기 \"" + query + "\"" + (note.isEmpty() ? "" : " (" + note + ")")
+                    + " — " + base.size() + "개");
         }
+    }
+
+    /** 두뇌가 마지막 찾기에 붙인 설명("10분 이상 · 큰 것부터"). */
+    private String brainNote = "";
+
+    /**
+     * 찾기 — 두뇌에게 물어 거르고 정렬한다.
+     *
+     * 두뇌가 없거나 아무것도 못 고르면 예전의 이름 찾기로 조용히 넘어간다(화면이 비지 않게).
+     */
+    private ArrayList<Clip> searchByBrain(ArrayList<Clip> all, String text) {
+        brainNote = "";
+        int n = all.size();
+        if (n == 0) return new ArrayList<Clip>();
+        String[] names = new String[n];
+        long[] sizes = new long[n];
+        long[] times = new long[n];
+        long[] durs = new long[n];
+        String[] exts = new String[n];
+        for (int i = 0; i < n; i++) {
+            Clip c = all.get(i);
+            names[i] = c.name;
+            sizes[i] = c.size;
+            times[i] = c.mtime;
+            durs[i] = c.durationMs;
+            exts[i] = c.ext();
+        }
+        int[] keep = RustEngineNative.query(text, names, sizes, times, durs, exts);
+        if (keep == null) {
+            return VideoCatalog.filter(all, text);
+        }
+        ArrayList<Clip> out = new ArrayList<Clip>();
+        for (int i : keep) {
+            if (i >= 0 && i < n) out.add(all.get(i));
+        }
+        brainNote = RustEngineNative.queryNote(text, names, sizes, times, durs, exts);
+        return out;
+    }
+
+    /**
+     * v1.1.0 — 두뇌가 정한 목록 배치(열 수·줄 높이)를 적용한다.
+     * 넓은 화면(폴드 펼침·태블릿)에서만 두 열이 되고, 폰에서는 예전 그대로 한 열이다.
+     */
+    private void applyListLayout() {
+        if (list == null) return;
+        int w = list.getWidth();
+        int h = list.getHeight();
+        if (w <= 0 || h <= 0) return;
+        String line = RustEngineNative.layout(0, w, h, getResources().getDisplayMetrics().density);
+        if (line.isEmpty()) return;
+        VideoList.setMetrics(RustEngineNative.kvi(line, "cols", 1),
+                RustEngineNative.kvf(line, "row", VideoList.ROW_DP));
     }
 
     /** 보기 전환 단추를 켜짐/꺼짐 모양으로. */

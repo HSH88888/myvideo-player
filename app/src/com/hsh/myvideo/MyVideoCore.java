@@ -23,7 +23,7 @@ public final class MyVideoCore {
     private static final boolean NATIVE = load();
 
     /** 이 앱이 쓰는 엔진 버전 (Rust `version()`). */
-    static final String CORE = "myvideo-core 1.0.0";
+    static final String CORE = "myvideo-core 1.1.0";
 
     private MyVideoCore() {
     }

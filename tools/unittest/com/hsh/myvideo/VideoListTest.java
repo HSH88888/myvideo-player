@@ -60,6 +60,27 @@ public class VideoListTest {
         eq("썸네일 96×54dp", true,
                 near(VideoList.THUMB_W_DP, 96f) && near(VideoList.THUMB_H_DP, 54f));
 
+        System.out.println("[v1.1.0 두뇌 배치 — 열·줄]");
+        VideoList.setMetrics(1, 58f);
+        eq("기본 한 열", 1, VideoList.columns());
+        eq("기본 줄 높이", 58f, VideoList.rowDp());
+        eq("한 열이면 줄 수 = 개수", 5, VideoList.rows(5));
+        eq("한 열 칸 너비 = 화면", 1080f, VideoList.cellWidth(1080));
+        eq("한 열 칸 왼쪽", 0f, VideoList.cellLeft(3, 1080));
+        eq("한 열 짚은 항목", 2, VideoList.indexAt(10f, 2 * 58f * dp + 1f, 0f, 5, 1080, dp));
+
+        VideoList.setMetrics(2, 68f);
+        eq("두 열", 2, VideoList.columns());
+        eq("두 열 줄 수", 3, VideoList.rows(5));
+        eq("두 열 칸 너비", 540f, VideoList.cellWidth(1080));
+        eq("둘째 칸 왼쪽", 540f, VideoList.cellLeft(1, 1080));
+        eq("두 열 짚기 — 왼쪽 칸", 2, VideoList.indexAt(100f, 1 * 68f * dp + 1f, 0f, 5, 1080, dp));
+        eq("두 열 짚기 — 오른쪽 칸", 3, VideoList.indexAt(700f, 1 * 68f * dp + 1f, 0f, 5, 1080, dp));
+        eq("두 열 — 마지막 칸 없음", -1, VideoList.indexAt(700f, 2 * 68f * dp + 1f, 0f, 5, 1080, dp));
+        eq("두 열 전체 높이", 3 * 68f * dp, VideoList.totalHeight(VideoList.rows(5), dp));
+        VideoList.setMetrics(1, 58f);       // 뒤 시험에 영향 없게 되돌린다
+        eq("되돌림", 1, VideoList.columns());
+
         System.out.println("── 결과: 통과 " + pass + " · 실패 " + fail);
         if (fail > 0) System.exit(1);
     }

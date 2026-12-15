@@ -93,6 +93,20 @@ class VideoPlayer {
     private TextureView texture;
     private Controls controls;
     private MediaPlayer player;
+    /** v1.1.0 — 순수 Rust 엔진 재생(기기 MediaPlayer 가 못 여는 형식·코덱). */
+    private RustVideoEngine engine;
+    /** 이번 편을 Rust 엔진으로 열어야 하는가 — MediaPlayer 가 실패해 넘어왔을 때. */
+    private boolean rustForced;
+    /** 두뇌가 진단한 코덱 부족 — 있으면 [추가 코덱] 안내를 띄운다. */
+    private String gapLabel = "";
+    private String gapMessage = "";
+    private boolean gapAsked;
+    /** 두뇌가 내려준 단추 상태(15개 · (보임<<1|누를 수 있음)) — 없으면 기존 규칙. */
+    private int[] btnState;
+    /** 두뇌가 내려준 배치 줄 — "fit=…;key=46;…". */
+    private String layoutLine = "";
+    /** 마지막으로 배치를 물어본 화면 크기·영상 크기(같으면 다시 묻지 않는다). */
+    private int layW, layH, layVW, layVH;
 
     /** 배속·비율·회전·시간 계산 — 순수 자바(PlayerState)에 맡긴다. */
     private final PlayerState state = new PlayerState();
@@ -133,6 +147,10 @@ class VideoPlayer {
                     if (duration <= 0) duration = player.getDuration();
                 } catch (RuntimeException ignored) {
                 }
+            }
+            if (engine != null && prepared) {
+                long d = engine.duration();
+                if (d > 0) duration = d;
             }
             if (controls != null && controls.needsFrame()) controls.invalidate();
             ui.postDelayed(this, 500);
@@ -272,6 +290,8 @@ class VideoPlayer {
         videoW = 0;
         videoH = 0;
         prepared = false;
+        gapLabel = "";
+        if (!rustForced) gapMessage = "";
         Clip clip = clipNow();
         if (clip == null || clip.uri.isEmpty()) {
             error = "재생할 동영상이 없습니다";
@@ -283,6 +303,15 @@ class VideoPlayer {
             if (!clip.uri.startsWith("content:") && !new File(clip.uri).isFile()) {
                 error = "파일이 없습니다";
                 if (controls != null) controls.invalidate();
+                return;
+            }
+            // v1.1.0 — **두뇌(brain)** 가 정한 경로로 간다: 기기 MediaPlayer 가 여는 형식이면 그쪽,
+            // 아니면 순수 Rust 엔진(+MediaCodec·AudioTrack). MediaPlayer 가 실패한 편도 Rust 로.
+            int route = RustEngineNative.preflight(clip.ext());
+            boolean rustFirst = route == 1
+                    || (route < 0 && RustVideoEngine.rustFirst(clip.ext()));
+            if (RustEngineNative.ready() && (rustForced || rustFirst)) {
+                startRust(clip, resume, wasPlaying);
                 return;
             }
             MediaPlayer mp = new MediaPlayer();
@@ -331,7 +360,22 @@ class VideoPlayer {
                 @Override
                 public boolean onError(MediaPlayer mp, int what, int extra) {
                     prepared = false;
+                    // v1.1.0 — 기기 MediaPlayer 가 못 여는 코덱이면 순수 Rust 엔진으로 한 번 더
+                    final Clip now = clip;
+                    if (RustEngineNative.ready() && !rustForced
+                            && RustVideoEngine.usable(now == null ? "" : now.ext())) {
+                        rustForced = true;
+                        ui.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                if (!closed) startCurrent();
+                            }
+                        });
+                        return true;
+                    }
                     error = "이 동영상을 재생할 수 없습니다 (코덱 미지원) — 코드 " + what + "/" + extra;
+                    // 두뇌에게 물어 코덱 부족이면 "추가 코덱" 안내를 띄운다
+                    askCodecPackFromBrain(now == null ? "" : now.name);
                     if (controls != null) controls.invalidate();
                     return true;
                 }
@@ -347,7 +391,178 @@ class VideoPlayer {
         if (error != null && controls != null) controls.invalidate();
     }
 
+    /**
+     * v1.1.0 — 순수 Rust 엔진으로 이 편을 연다.
+     *
+     * 영상은 Rust 가 꺼낸 패킷을 `MediaCodec`(Surface) 이 그리고, 소리는 Rust 가 직접 푼 PCM 을
+     * `AudioTrack` 이 낸다. 나머지 UI(배속·비율·회전·잠금·소리·밝기)는 MediaPlayer 모드와 똑같이 돈다.
+     */
+    private void startRust(Clip clip, long resume, boolean wasPlaying) {
+        SurfaceTexture st = texture == null ? null : texture.getSurfaceTexture();
+        if (st == null) return;
+        final Clip now = clip;
+        RustVideoEngine e = RustVideoEngine.open(activity, clip.uri, clip.name, new Surface(st), true,
+                resume, wasPlaying, new RustVideoEngine.Listener() {
+                    @Override
+                    public void onReady(int w, int h, long dur, String label) {
+                        prepared = true;
+                        videoW = w;
+                        videoH = h;
+                        if (dur > 0) {
+                            duration = dur;
+                            if (now != null) now.setDuration(dur);   // 목록의 재생시간도 채운다
+                        }
+                        applySpeed();
+                        layoutVideo();
+                        if (controls != null) controls.invalidate();
+                        showBars();
+                    }
+
+                    @Override
+                    public void onError(String message) {
+                        prepared = false;
+                        error = message;
+                        if (controls != null) controls.invalidate();
+                    }
+
+                    @Override
+                    public void onCodecGap(String label, String message, boolean fatal) {
+                        gapLabel = label;
+                        gapMessage = message;
+                        if (fatal) {
+                            prepared = false;
+                            error = message;
+                        }
+                        if (controls != null) controls.invalidate();
+                        askCodecPack();
+                    }
+
+                    @Override
+                    public void onCompleted() {
+                        showBars();
+                        if (controls != null) controls.invalidate();
+                    }
+                });
+        engine = e;
+        if (e == null) {
+            prepared = false;
+            if (error == null) error = "이 동영상을 재생할 수 없습니다";
+            if (controls != null) controls.invalidate();
+        }
+    }
+
+    /**
+     * v1.1.0 — 코덱이 모자랄 때 **"추가 코덱을 받을까요?"** 를 묻는 도스풍 창.
+     *
+     * [받기] → GitHub 의 추가 코덱 안내를 연다(지금은 안내 + [다른 앱으로 열기] 로 잇는다).
+     * [아니오] → 화면에 [다른 앱으로 열기] 안내만 남긴다.
+     */
+    private void askCodecPack() {
+        if (gapAsked || closed || gapMessage.isEmpty()) return;
+        gapAsked = true;
+        final String label = gapLabel == null || gapLabel.isEmpty() ? "" : "(" + gapLabel + ")";
+        String[] buttons = {"받기", "아니오"};
+        FrameLayout root = layer != null ? layer
+                : (host instanceof FrameLayout ? (FrameLayout) host : null);
+        if (root == null) return;
+        DosDialog.show(activity, root, "추가 코덱", new String[]{
+                gapMessage,
+                label,
+                "[받기] — 추가 코덱 안내를 엽니다",
+                "[아니오] — [다른 앱으로 열기] 로 볼 수 있어요",
+        }, "", buttons, new DosDialog.OnResult() {
+            @Override
+            public void onChoose(int index, String input) {
+                if (index == 0) {
+                    openCodecPage();
+                    showMessage("추가 코덱 안내를 열었습니다 — 지금은 [다른 앱으로 열기]로 볼 수 있어요");
+                } else {
+                    showMessage("[다른 앱으로 열기] 로 볼 수 있어요");
+                }
+                if (controls != null) controls.invalidate();
+            }
+        });
+    }
+
+    /** 세션 없이(이름만으로) 두뇌에게 코덱 부족을 물어본다 — MediaPlayer 가 실패했을 때. */
+    private void askCodecPackFromBrain(String name) {
+        if (gapAsked || closed) return;
+        String gap = RustEngineNative.gapFor(name);
+        String msg = RustEngineNative.kv(gap, "msg");
+        if (msg.isEmpty()) return;
+        gapLabel = RustEngineNative.kv(gap, "label");
+        gapMessage = msg;
+        askCodecPack();
+    }
+
+    /** 추가 코덱 안내 — GitHub 문서(앱 안에서 열지 않고 브라우저로). */
+    private void openCodecPage() {
+        try {
+            android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                    android.net.Uri.parse("https://github.com/HSH88888/myvideo-player/blob/main/docs/codec-pack.md"));
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            activity.startActivity(i);
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    /** 화면 아래 짧은 안내(1.4초) — 바의 안내 띠와 같은 자리. */
+    private void showMessage(String text) {
+        if (controls != null) controls.setMsg(text);
+    }
+
+    /** 두뇌에게 지금 상태의 단추 구성을 물어 둔다(그리기·터치 전에). */
+    private void refreshButtons() {
+        btnState = RustEngineNative.buttons(prepared, playing(),
+                MyVideoCore.step(index, clips.length, -1) >= 0,
+                MyVideoCore.step(index, clips.length, 1) >= 0,
+                videoW > 0, locked, error != null,
+                !gapMessage.isEmpty(), duration, position());
+    }
+
+    /** 단추 i 를 누를 수 있나 — 두뇌가 없으면 넘겨받은 기존 규칙. */
+    private boolean can(int i, boolean fallback) {
+        if (btnState == null || i < 0 || i >= btnState.length) return fallback;
+        return (btnState[i] & 1) != 0;
+    }
+
+    /** 단추 i 가 보이는가. */
+    private boolean shown(int i, boolean fallback) {
+        if (btnState == null || i < 0 || i >= btnState.length) return fallback;
+        return (btnState[i] & 2) != 0;
+    }
+
+    /**
+     * 두뇌가 계산한 배치값을 바에 적용한다 — 화면 크기·비율이 바뀔 때마다 다시 받는다.
+     * 값이 없으면(라이브러리 없음) `PlayerBars` 의 기본값 그대로.
+     */
+    private void applyBrainLayout() {
+        if (layer == null) return;
+        int w = layer.getWidth();
+        int h = layer.getHeight();
+        if (w <= 0 || h <= 0) return;
+        if (w == layW && h == layH && videoW == layVW && videoH == layVH) return;
+        layW = w;
+        layH = h;
+        layVW = videoW;
+        layVH = videoH;
+        String line = engine != null
+                ? engine.layoutFor(w, h, density())
+                : RustEngineNative.layout(0, w, h, density());
+        if (line.isEmpty()) return;
+        layoutLine = line;
+        PlayerBars.applyMetrics(
+                RustEngineNative.kvf(line, "key", PlayerBars.KEY_DP),
+                RustEngineNative.kvf(line, "gap", PlayerBars.GAP_DP),
+                RustEngineNative.kvf(line, "pad", PlayerBars.PAD_DP),
+                RustEngineNative.kvf(line, "top", PlayerBars.TOP_DP));
+    }
+
     private void releasePlayer() {
+        if (engine != null) {
+            engine.release();
+            engine = null;
+        }
         if (player != null) {
             try {
                 if (player.isPlaying()) player.stop();
@@ -364,6 +579,7 @@ class VideoPlayer {
     }
 
     private boolean playing() {
+        if (engine != null) return prepared && engine.isPlaying();
         try {
             return player != null && prepared && player.isPlaying();
         } catch (RuntimeException e) {
@@ -372,6 +588,7 @@ class VideoPlayer {
     }
 
     private long position() {
+        if (engine != null) return prepared ? Math.max(0, engine.position()) : 0;
         try {
             if (player != null && prepared) return Math.max(0, player.getCurrentPosition());
         } catch (RuntimeException ignored) {
@@ -380,6 +597,13 @@ class VideoPlayer {
     }
 
     private void togglePlay() {
+        if (engine != null) {
+            if (!prepared) return;
+            engine.setPlaying(!engine.isPlaying());
+            showBars();
+            controls.invalidate();
+            return;
+        }
         if (player == null || !prepared) return;
         try {
             if (player.isPlaying()) {
@@ -396,8 +620,15 @@ class VideoPlayer {
     }
 
     private void seekBy(long delta) {
-        if (player == null || !prepared) return;
+        if (!prepared) return;
         long to = PlayerState.seek(position(), delta, duration);
+        if (engine != null) {
+            engine.seekTo(to);
+            showBars();
+            controls.invalidate();
+            return;
+        }
+        if (player == null) return;
         try {
             player.seekTo((int) Math.min(Integer.MAX_VALUE, to));
         } catch (RuntimeException ignored) {
@@ -407,8 +638,14 @@ class VideoPlayer {
     }
 
     private void seekToFraction(float f) {
-        if (player == null || !prepared || duration <= 0) return;
+        if (!prepared || duration <= 0) return;
         long to = PlayerState.at(f, duration);
+        if (engine != null) {
+            engine.seekTo(to);
+            controls.invalidate();
+            return;
+        }
+        if (player == null) return;
         try {
             player.seekTo((int) Math.min(Integer.MAX_VALUE, to));
         } catch (RuntimeException ignored) {
@@ -418,6 +655,10 @@ class VideoPlayer {
 
     /** 배속 — MediaPlayer.setPlaybackParams (API 23+). 안 되면 조용히 넘어간다. */
     private void applySpeed() {
+        if (engine != null) {
+            if (prepared) engine.setSpeed(state.speed());
+            return;
+        }
         if (player == null || !prepared) return;
         try {
             player.setPlaybackParams(player.getPlaybackParams().setSpeed(state.speed()));
@@ -432,6 +673,10 @@ class VideoPlayer {
             return;
         }
         index = to;
+        rustForced = false;     // 다음 편은 다시 MediaPlayer 부터 (v1.1.0)
+        gapLabel = "";
+        gapMessage = "";
+        gapAsked = false;
         state.reset();          // 다음 편은 1.0x · 맞춤 · 0° 로
         resumeAt = 0;           // 다음 편은 처음부터 (v1.0.11)
         resumePlay = true;
@@ -555,6 +800,7 @@ class VideoPlayer {
         int w = layer.getWidth();
         int h = layer.getHeight();
         if (w <= 0 || h <= 0) return;       // 아직 자리가 안 잡혔으면 다음 layout 에서 다시
+        applyBrainLayout();                 // v1.1.0 — 두뇌가 정한 여백·단추 크기
 
         // 바가 차지하는 만큼은 비워 둔다 — v1.0.10 바 높이는 PlayerBars 가 폭에 따라 잰다
         // (단추 46dp · 접은 화면 3줄 / 펼친 화면 2줄).
@@ -825,17 +1071,19 @@ class VideoPlayer {
             // ── 1줄 (좌우 대칭) — 뒤로 · 이전 · 재생 · 위치 · 다음 · 앞으로
             boolean canPrev = MyVideoCore.step(index, clips.length, -1) >= 0;
             boolean canNext = MyVideoCore.step(index, clips.length, 1) >= 0;
-            drawKey(c, keyR[PlayerBars.BACK10], "-10초", prepared, 12.5f);
-            drawKey(c, keyR[PlayerBars.PREV], "◀ 이전", canPrev, 12.5f);
-            drawKey(c, keyR[PlayerBars.PLAY], playing() ? "⏸ 일시정지" : "▶ 재생", prepared, 12.5f);
+            drawKey(c, keyR[PlayerBars.BACK10], "-10초", can(PlayerBars.BACK10, prepared), 12.5f);
+            drawKey(c, keyR[PlayerBars.PREV], "◀ 이전", can(PlayerBars.PREV, canPrev), 12.5f);
+            drawKey(c, keyR[PlayerBars.PLAY], playing() ? "⏸ 일시정지" : "▶ 재생",
+                    can(PlayerBars.PLAY, prepared), 12.5f);
             drawPos(c, keyR[PlayerBars.POS], MyVideoCore.count(index, clips.length), d);
-            drawKey(c, keyR[PlayerBars.NEXT], "다음 ▶", canNext, 12.5f);
-            drawKey(c, keyR[PlayerBars.FWD10], "+10초", prepared, 12.5f);
+            drawKey(c, keyR[PlayerBars.NEXT], "다음 ▶", can(PlayerBars.NEXT, canNext), 12.5f);
+            drawKey(c, keyR[PlayerBars.FWD10], "+10초", can(PlayerBars.FWD10, prepared), 12.5f);
 
             // ── 2줄 — 모양 · 잠금 · 환경 · 종료
             int[] vol = volumeNow();
             float bf = PlayerState.brightFraction(brightness());
-            drawKey(c, keyR[PlayerBars.SPEED], "배속 " + state.speedLabel(), prepared, 12.5f);
+            drawKey(c, keyR[PlayerBars.SPEED], "배속 " + state.speedLabel(),
+                    can(PlayerBars.SPEED, prepared), 12.5f);
             drawKey(c, keyR[PlayerBars.RATIO], PlayerState.ratioButtonLabel(), true, 12.5f);
             drawKey(c, keyR[PlayerBars.ROT], "화면 회전", true, 12.5f);
             drawKey(c, keyR[PlayerBars.LOCK], "잠금", true, 12.5f);
@@ -871,6 +1119,7 @@ class VideoPlayer {
 
         /** 위·아래 바와 단추·칩 자리 — 두 줄은 고정, 폭만 글자 길이에 비례해 나눈다(PlayerBars). */
         private void layoutBars(int w, int h) {
+            refreshButtons();               // v1.1.0 — 두뇌가 단추 구성을 내려준다
             float d = density();
             float top = PlayerBars.topHeight(d);
             topBar.set(0f, 0f, w, top);
@@ -1471,6 +1720,10 @@ class VideoPlayer {
                 return;
             }
             if (error != null && errR.contains(x, y)) {
+                if (!gapMessage.isEmpty() && !gapAsked) {
+                    askCodecPack();
+                    return;
+                }
                 if (listener != null) listener.onOpenWithOther(clipNow());
                 return;
             }
@@ -1509,18 +1762,19 @@ class VideoPlayer {
                 return;
             }
             if (keyR[PlayerBars.PLAY].contains(x, y)) {
-                togglePlay();
+                if (can(PlayerBars.PLAY, prepared)) togglePlay();
                 return;
             }
             if (keyR[PlayerBars.BACK10].contains(x, y)) {
-                seekBy(-PlayerState.SEEK_STEP_MS);
+                if (can(PlayerBars.BACK10, prepared)) seekBy(-PlayerState.SEEK_STEP_MS);
                 return;
             }
             if (keyR[PlayerBars.FWD10].contains(x, y)) {
-                seekBy(PlayerState.SEEK_STEP_MS);
+                if (can(PlayerBars.FWD10, prepared)) seekBy(PlayerState.SEEK_STEP_MS);
                 return;
             }
             if (keyR[PlayerBars.SPEED].contains(x, y)) {
+                if (!can(PlayerBars.SPEED, prepared)) return;
                 // 가운데 팝업에서 한 번에 고른다 (2026-12-15 최종 확정)
                 picker = picker == PlayerBars.SPEED ? -1 : PlayerBars.SPEED;
                 showBars();
@@ -1577,7 +1831,7 @@ class VideoPlayer {
             return f < 0.35f ? -1 : 1;
         }
 
-        private void setMsg(String s) {
+        void setMsg(String s) {
             msg = s;
             msgUntil = SystemClock.uptimeMillis() + 1400L;
             if (layer != null) layer.setContentDescription(s);

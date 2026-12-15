@@ -16,6 +16,10 @@ final class VideoList {
 
     /** 한 줄 높이 (dp) — 썸네일 54dp + 위아래 2dp. */
     static final float ROW_DP = 58f;
+    /** 열 수(v1.1.0) — 폴드 펼침처럼 넓은 화면에서 두뇌가 2 로 정해 준다. */
+    private static int columns = 1;
+    /** 두뇌가 정한 한 줄 높이(dp). */
+    private static float rowDp = ROW_DP;
     /** 목록 좌우 여백 (dp). */
     static final float PAD_DP = 5f;
     /** 썸네일 크기 (dp) — 16:9. */
@@ -25,9 +29,32 @@ final class VideoList {
     private VideoList() {
     }
 
+    /**
+     * 두뇌(brain)가 정한 목록 배치를 적용한다 — 열 수와 줄 높이.
+     * 값이 이상하면 기본(한 열·58dp)으로 되돌린다.
+     */
+    static void setMetrics(int cols, float row) {
+        columns = cols == 2 ? 2 : 1;
+        rowDp = (row < 44f || row > 96f) ? ROW_DP : row;
+    }
+
+    static int columns() {
+        return columns;
+    }
+
+    static float rowDp() {
+        return rowDp;
+    }
+
+    /** 몇 줄인가 — 두 열이면 절반으로 올림. */
+    static int rows(int count) {
+        int n = Math.max(0, count);
+        return columns == 2 ? (n + 1) / 2 : n;
+    }
+
     /** 한 줄 높이 (px). */
     static float rowHeight(float dp) {
-        return ROW_DP * dp;
+        return rowDp * dp;
     }
 
     /** i번째 줄의 위 (px, 스크롤 반영 전). */
@@ -35,9 +62,25 @@ final class VideoList {
         return Math.max(0, i) * rowHeight(dp);
     }
 
-    /** 목록 전체 높이 (px). */
-    static float totalHeight(int count, float dp) {
-        return Math.max(0, count) * rowHeight(dp);
+    /** 목록 전체 높이 (px) — `rows` 는 줄 수(`rows(count)`). */
+    static float totalHeight(int rows, float dp) {
+        return Math.max(0, rows) * rowHeight(dp);
+    }
+
+    /** 칸(열) 너비 (px). */
+    static float cellWidth(int viewW) {
+        return columns <= 0 ? viewW : viewW / (float) columns;
+    }
+
+    /** i번째 항목이 놓이는 칸의 왼쪽 (px). */
+    static float cellLeft(int i, int viewW) {
+        if (columns <= 1) return 0f;
+        return cellWidth(viewW) * (Math.max(0, i) % columns);
+    }
+
+    /** i번째 항목이 놓이는 줄 번호. */
+    static int rowOf(int i) {
+        return columns <= 1 ? Math.max(0, i) : Math.max(0, i) / columns;
     }
 
     /**
@@ -50,6 +93,29 @@ final class VideoList {
         float content = y + Math.max(0f, scroll);
         if (content < 0f) return -1;
         int i = (int) (content / h);
+        if (i < 0 || i >= count) return -1;
+        return i;
+    }
+
+    /**
+     * 손가락이 짚은 **항목** 번호 — 두 열이면 x 로 어느 칸인지 가른다. 없으면 -1.
+     */
+    static int indexAt(float x, float y, float scroll, int count, int viewW, float dp) {
+        float h = rowHeight(dp);
+        if (h <= 0f || count <= 0) return -1;
+        float content = y + Math.max(0f, scroll);
+        if (content < 0f) return -1;
+        int row = (int) (content / h);
+        if (row < 0) return -1;
+        int col = 0;
+        if (columns == 2) {
+            float cw = cellWidth(viewW);
+            if (cw <= 0f) return -1;
+            col = (int) (x / cw);
+            if (col < 0) col = 0;
+            if (col > 1) col = 1;
+        }
+        int i = row * columns + col;
         if (i < 0 || i >= count) return -1;
         return i;
     }
