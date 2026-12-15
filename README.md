@@ -15,7 +15,7 @@
 | 버전 | **v1.1.0** (versionCode 2) |
 | 패키지 | `com.hsh.myvideo` |
 | 지원 | arm64-v8a · Android 11(API 30) 이상 · targetSdk 34 |
-| 크기 | 약 433 KB (Rust 재생 엔진 포함) |
+| 크기 | 약 473 KB (Rust 재생 엔진 + 두뇌 포함) |
 | 서명 | 인증서 SHA-256 `faf7d7dcd641863ada3479d456dac972f8abbe4e35546273d628fec53e46c0fc` |
 
 ## 무엇을 하는 앱인가
